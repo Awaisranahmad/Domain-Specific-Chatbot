@@ -538,9 +538,13 @@ End with the standard disclaimer.
 # working if the primary model is ever retired or renamed again.
 TEXT_MODEL_DEFAULT = "openai/gpt-oss-120b"
 TEXT_MODEL_FALLBACK = "openai/gpt-oss-20b"
-# Llama 4 Scout (the old README value) was shut down 2026-07-17;
-# Maverick is the live vision model on Groq.
-VISION_MODEL_DEFAULT = "meta-llama/llama-4-maverick-17b-128e-instruct"
+# Both Llama 4 vision models are gone from Groq free/developer tiers:
+# Maverick shut down 2026-03-09 and Scout on 2026-07-17
+# (console.groq.com/docs/deprecations). Groq's only remaining
+# vision-capable model there is qwen/qwen3.8-27b (Preview, so it may be
+# discontinued at short notice); the GPT-OSS models are text-only and
+# cannot read report photos.
+VISION_MODEL_DEFAULT = "qwen/qwen3.8-27b"
 
 # Uploaded report images larger than this are rejected before processing.
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
@@ -641,21 +645,32 @@ def groq_text(client, model, messages, max_tokens=1000, temp=0.35):
 
 def analyze_image(client, vision_model, image_bytes: bytes) -> str:
     data_url = to_data_url(image_bytes)
-    resp = client.chat.completions.create(
-        model=vision_model,
-        temperature=0.2,
-        max_tokens=1400,
-        messages=[
-            {"role": "system", "content": VISION_PROMPT},
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": "Analyze this medical report image. Extract and structure all visible information."},
-                    {"type": "image_url", "image_url": {"url": data_url}}
-                ]
-            }
-        ],
-    )
+    try:
+        resp = client.chat.completions.create(
+            model=vision_model,
+            temperature=0.2,
+            max_tokens=1400,
+            messages=[
+                {"role": "system", "content": VISION_PROMPT},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "Analyze this medical report image. Extract and structure all visible information."},
+                        {"type": "image_url", "image_url": {"url": data_url}}
+                    ]
+                }
+            ],
+        )
+    except Exception as e:
+        if _is_model_not_found(e):
+            # Vision models get retired too (Maverick, Mar 2026): tell the
+            # user plainly instead of showing Groq's raw 404 text.
+            raise ValueError(
+                f"The vision model '{vision_model}' is no longer available "
+                "on Groq. Set GROQ_VISION_MODEL to a current vision model "
+                "and try again."
+            ) from e
+        raise
     return resp.choices[0].message.content.strip()
 
 def save_session_to_history():
@@ -1424,7 +1439,7 @@ def main():
     st.markdown("""
     <div style="text-align:center;padding:8px 0 4px;color:var(--text-muted);font-size:0.8rem;">
         🩺 <strong style="color:var(--accent);">MediAssist AI Pro v3.0</strong> · 
-        Powered by Groq (GPT-OSS + Llama 4 Maverick) · 
+        Powered by Groq (GPT-OSS + Qwen 3.8 Vision) · 
         For informational purposes only · 
         Not a substitute for professional medical advice
     </div>

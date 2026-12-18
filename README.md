@@ -22,7 +22,7 @@ MediAssist AI is a powerful, intelligent chatbot that provides professional, emp
 ## 🧠 How It Works
 
 - **Text queries** are processed by Groq’s `openai/gpt-oss-120b` model (with automatic fallback to `openai/gpt-oss-20b` if the primary model is ever retired or renamed).
-- **Medical report images** are resized automatically (to avoid size limits) and sent to Groq’s vision model `meta-llama/llama-4-maverick-17b-128e-instruct` for analysis.
+- **Medical report images** are resized automatically (to avoid size limits) and sent to Groq’s vision model `qwen/qwen3.8-27b` for analysis (both Llama 4 vision models were shut down on Groq free/developer tiers in 2026 — Maverick on 2026-03-09, Scout on 2026-07-17).
 - **Visualizations** are created using `matplotlib` (stick figures, body maps, pie charts, bar graphs) **only when the user explicitly asks** (keywords like “show me a diagram”, “visualize”, “draw”, “graph”).
 - All data stays within the session – no external storage.
 
@@ -119,7 +119,7 @@ streamlit run app.py
 ## 🛠️ Tech Stack
 
 - **Frontend & Framework** – Streamlit
-- **LLM** – Groq (`openai/gpt-oss-120b` for text, Llama 4 Maverick 17B for vision)
+- **LLM** – Groq (`openai/gpt-oss-120b` for text, `qwen/qwen3.8-27b` for vision)
 - **Visualisation** – Matplotlib
 - **Image Processing** – Pillow (PIL)
 - **Language** – Python 3.10+
@@ -134,7 +134,7 @@ Unit tests cover the model defaults, the model-fallback logic, HTML escaping, ur
 python3 -m unittest discover -s tests -v
 ```
 
-16 tests, all passing.
+18 tests, all passing.
 
 ---
 
@@ -177,6 +177,11 @@ Feel free to check the [issues page](https://github.com/Awaisranahmad/Domain-Spe
 ---
 
 ## 📋 Changelog
+
+- **2026-12-18 — Report image analysis fixed (vision model was retired):**
+  - The vision default was `meta-llama/llama-4-maverick-17b-128e-instruct`, shut down on Groq free/developer tiers on 2026-03-09, so every report-photo analysis failed with a model-not-found error. Default is now Groq's remaining vision model `qwen/qwen3.8-27b` (Preview); override anytime with `GROQ_VISION_MODEL`.
+  - If the vision model is ever retired again, the app now shows a plain "no longer available — set GROQ_VISION_MODEL" message instead of Groq's raw 404 text.
+  - Tests 16 → 18 (live vision default, no retired Llama 4 id, image routing, friendly retired-model error).
 
 - **2026-11-26 — Security & reliability hardening:**
   - Fixed retired Groq models: text default `llama-3.3-70b-versatile` (shut down 2026-08-16) → `openai/gpt-oss-120b`, with automatic fallback to `openai/gpt-oss-20b` on a model-not-found error; vision default confirmed as the live `meta-llama/llama-4-maverick-17b-128e-instruct` (Scout was shut down 2026-07-17).
