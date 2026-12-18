@@ -108,18 +108,43 @@ class TestModels(unittest.TestCase):
         self.assertEqual(text_model, "openai/gpt-oss-120b")
         self.assertNotEqual(text_model, "llama-3.3-70b-versatile")
 
-    def test_vision_default_is_maverick_not_scout(self):
-        # Llama 4 Scout was shut down 2026-07-17; Maverick is the live
-        # vision model on Groq.
+    def test_vision_default_is_live_qwen_not_retired_llama4(self):
+        # Both Llama 4 vision models are shut down on Groq free/dev tiers:
+        # Maverick on 2026-03-09, Scout on 2026-07-17. The remaining
+        # vision-capable model is qwen/qwen3.8-27b (Preview).
         _, vision_model = app.get_models()
-        self.assertEqual(
-            vision_model, "meta-llama/llama-4-maverick-17b-128e-instruct"
-        )
+        self.assertEqual(vision_model, "qwen/qwen3.8-27b")
+        self.assertNotIn("maverick", vision_model)
         self.assertNotIn("scout", vision_model)
 
     def test_no_retired_model_id_is_a_default(self):
         self.assertNotIn("llama-3.3-70b-versatile", app.TEXT_MODEL_DEFAULT)
         self.assertNotIn("llama-4-scout", app.VISION_MODEL_DEFAULT)
+        self.assertNotIn("llama-4-maverick", app.VISION_MODEL_DEFAULT)
+
+
+class TestAnalyzeImage(unittest.TestCase):
+    def test_sends_image_to_vision_model(self):
+        client = _FakeClient([("ok", "report text")])
+        out = app.analyze_image(client, app.VISION_MODEL_DEFAULT, b"jpeg-bytes")
+        self.assertEqual(out, "report text")
+        call = client.chat.completions.calls[0]
+        self.assertEqual(call["model"], "qwen/qwen3.8-27b")
+        content = call["messages"][1]["content"]
+        self.assertTrue(
+            any(
+                part.get("type") == "image_url"
+                and part["image_url"]["url"].startswith("data:image/jpeg;base64,")
+                for part in content
+            )
+        )
+
+    def test_retired_vision_model_gives_friendly_error(self):
+        client = _FakeClient([("raise", _NotFoundError())])
+        with self.assertRaises(ValueError) as ctx:
+            app.analyze_image(client, "meta-llama/llama-4-maverick-17b-128e-instruct", b"x")
+        self.assertIn("no longer available", str(ctx.exception))
+        self.assertIn("GROQ_VISION_MODEL", str(ctx.exception))
 
 
 class TestGroqTextFallback(unittest.TestCase):
